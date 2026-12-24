@@ -68,7 +68,7 @@ textarea:focus{border-color:var(--b)}
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let messages = [], password = "", busy = false;
+let messages = [], busy = false;
 const HELLO = "Selam, ben Bitu! Ne kodlamak istersin?";
 function add(role, text) {
   const d = document.createElement("div");
@@ -109,17 +109,14 @@ function type(text) {
 async function send() {
   const text = $("input").value.trim();
   if (!text || busy) return;
-  password ||= prompt("Site şifresi:") || "";
-  if (!password) return;
   busy = true; $("send").disabled = $("new").disabled = true;
   messages.push({ role: "user", content: text });
   add("user", text);
   $("input").value = "";
   state("thinking", "Düşünüyorum...");
   try {
-    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ messages, password }) });
+    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ messages }) });
     const answer = await r.text();
-    if (r.status === 401) password = "";
     if (!r.ok) throw new Error(answer);
     messages.push({ role: "assistant", content: answer });
     state("talking", "Anlatıyorum...");
