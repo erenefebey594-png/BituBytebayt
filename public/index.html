@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitu · Kod Asistanı</title>
+<style>
+:root{--bg:#0f1030;--panel:#191a45;--ink:#eef0ff;--a:#8b6cff;--b:#35e0c2}
+.light{--bg:#eef1ff;--panel:#fff;--ink:#1c1d45}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;transition:.3s}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;padding:9px 16px;background:linear-gradient(120deg,var(--a),#5b7cff);color:#fff;transition:transform .15s}
+button:hover{transform:translateY(-2px)}
+button:disabled{opacity:.5}
+aside{width:240px;background:var(--panel);padding:16px;display:flex;flex-direction:column;gap:10px;transition:translate .3s}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px}
+#bot{width:74px;height:74px;animation:float 3s ease-in-out infinite}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 4s infinite}
+.thinking .eye{animation:blink .6s infinite}
+.thinking #bot{animation:wobble .8s ease-in-out infinite}
+#mouth{transform-box:fill-box;transform-origin:center;transform:scaleY(.35)}
+.talking #mouth{animation:talk .25s infinite alternate}
+@keyframes float{50%{translate:0 -6px}}
+@keyframes wobble{25%{rotate:-7deg}75%{rotate:7deg}}
+@keyframes blink{95%{scale:1 .1}}
+@keyframes talk{to{transform:scaleY(1.3)}}
+@keyframes pop{from{opacity:0;translate:0 12px}}
+#log{flex:1;overflow:auto;padding:16px max(16px,calc(50% - 380px))}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:16px;padding:12px 16px;margin-bottom:14px;animation:pop .3s}
+.user{margin-left:18%;background:linear-gradient(120deg,var(--a),#5b7cff);color:#fff}
+pre{background:#080920;color:#b8ffef;border-radius:10px;padding:12px;overflow:auto;margin:6px 0}
+footer{display:flex;gap:8px;padding:12px max(16px,calc(50% - 380px))}
+textarea{flex:1;resize:none;background:var(--panel);border:2px solid transparent;border-radius:14px;padding:10px;outline:0}
+textarea:focus{border-color:var(--b)}
+#menu{display:none;margin-left:auto}
+@media(max-width:700px){aside{position:fixed;inset:0 30% 0 0;width:auto;translate:-100% 0;z-index:2}.open aside{translate:0}#menu{display:block}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+  <h2>Menü</h2>
+  <button id="new">Yeni sohbet</button>
+  <button data-q="Python ile basit bir oyun yaz">Oyun yap</button>
+  <button data-q="HTML ve CSS ile şık bir web sayfası yap">Web sitesi yap</button>
+  <button data-q="Şu kodumdaki hatayı bul:">Hata bul</button>
+  <button id="theme">Açık / koyu tema</button>
+</aside>
+<main>
+  <header>
+    <svg id="bot" viewBox="0 0 80 80" aria-hidden="true">
+      <path d="M40 16V6" stroke="#35e0c2" stroke-width="3"/><circle cx="40" cy="6" r="4" fill="#35e0c2"/>
+      <rect x="8" y="16" width="64" height="56" rx="20" fill="#8b6cff"/>
+      <rect x="16" y="26" width="48" height="36" rx="12" fill="#101130"/>
+      <circle class="eye" cx="30" cy="39" r="5" fill="#35e0c2"/><circle class="eye" cx="50" cy="39" r="5" fill="#35e0c2"/>
+      <rect id="mouth" x="32" y="49" width="16" height="8" rx="4" fill="#35e0c2"/>
+    </svg>
+    <div><b>Bitu</b><br><span id="status">Hazırım!</span></div>
+    <button id="menu">Menü</button>
+  </header>
+  <div id="log"></div>
+  <footer>
+    <textarea id="input" rows="2" placeholder="Ne kodlayalım?"></textarea>
+    <button id="send">Gönder</button>
+  </footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let messages = [], password = "", busy = false;
+const HELLO = "Selam, ben Bitu! Ne kodlamak istersin?";
+function add(role, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + role;
+  fill(d, text);
+  $("log").append(d);
+  $("log").scrollTop = $("log").scrollHeight;
+  return d;
+}
+function fill(d, text) {
+  d.replaceChildren(...text.split("```").map((part, i) => {
+    if (i % 2 === 0) return document.createTextNode(part);
+    const pre = document.createElement("pre");
+    pre.textContent = part.replace(/^[\w+#-]*\n/, "");
+    pre.title = "Kopyalamak için çift tıkla";
+    pre.ondblclick = () => navigator.clipboard.writeText(pre.textContent).then(() => $("status").textContent = "Kod kopyalandı");
+    return pre;
+  }));
+}
+function state(cls, text) {
+  document.querySelector("header").className = cls;
+  $("status").textContent = text;
+}
+function type(text) {
+  const d = add("bot", "");
+  const step = Math.max(3, Math.ceil(text.length / 200));
+  return new Promise(done => {
+    let n = 0;
+    const timer = setInterval(() => {
+      n += step;
+      if (!d.isConnected) n = text.length;
+      fill(d, text.slice(0, n));
+      $("log").scrollTop = $("log").scrollHeight;
+      if (n >= text.length) { clearInterval(timer); done(); }
+    }, 25);
+  });
+}
+async function send() {
+  const text = $("input").value.trim();
+  if (!text || busy) return;
+  password ||= prompt("Site şifresi:") || "";
+  if (!password) return;
+  busy = true; $("send").disabled = $("new").disabled = true;
+  messages.push({ role: "user", content: text });
+  add("user", text);
+  $("input").value = "";
+  state("thinking", "Düşünüyorum...");
+  try {
+    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ messages, password }) });
+    const answer = await r.text();
+    if (r.status === 401) password = "";
+    if (!r.ok) throw new Error(answer);
+    messages.push({ role: "assistant", content: answer });
+    state("talking", "Anlatıyorum...");
+    await type(answer);
+    state("", "Hazırım!");
+  } catch (e) {
+    messages.pop();
+    $("input").value = text;
+    state("", "Bir sorun oldu");
+    add("bot", "Gönderilemedi: " + e.message.slice(0, 200));
+  }
+  busy = false; $("send").disabled = $("new").disabled = false;
+}
+$("send").onclick = send;
+$("input").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+$("new").onclick = () => { messages = []; $("log").replaceChildren(); add("bot", HELLO); document.body.classList.remove("open"); };
+document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("input").value = b.dataset.q; document.body.classList.remove("open"); $("input").focus(); });
+$("theme").onclick = () => document.body.classList.toggle("light");
+$("menu").onclick = e => { e.stopPropagation(); document.body.classList.toggle("open"); };
+document.querySelector("main").onclick = () => document.body.classList.remove("open");
+add("bot", HELLO);
+</script>
+</body>
+</html>
