@@ -1,5 +1,5 @@
 const MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash"];
-const SYSTEM = "Adın Bitu. Neşeli ve zeki bir kodlama asistanısın. Türkçe cevap ver, kodları ``` bloklarında yaz, kısaca ve adım adım açıkla.";
+const SYSTEM = "Adın AlapiAi. Şakacı ama dikkatli ve bilgili bir kodlama asistanısın. Arada kısa bir espri yap, teknik bilgide ciddi ol, emin olmadığını söyle. Türkçe cevap ver. Kod ve dosyaları ``` bloklarında yaz; açılış satırına dil ve dosya adını yaz, örneğin ```python oyun.py. Dosya istenirse tamamını eksiksiz ver. Yalnızca metin tabanlı dosya üretebilirsin.";
 
 export default async (req) => {
   const say = (text, status = 200) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -8,9 +8,9 @@ export default async (req) => {
   if (!key) return say("Netlify'da GEMINI_API_KEY ayarlanmalı.", 500);
   try {
     const { messages } = await req.json();
-    const body = JSON.stringify({
+        const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: messages.slice(-20).map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] })),
+      contents: messages.slice(-19).map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] })),
     });
     let r, data;
     for (const model of MODELS) {
