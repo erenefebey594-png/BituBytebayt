@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bitu · Kod Asistanı</title>
+<title>AlapiAi · Kod Asistanı</title>
 <style>
 :root{--bg:#0f1030;--panel:#191a45;--ink:#eef0ff;--a:#8b6cff;--b:#35e0c2}
 .light{--bg:#eef1ff;--panel:#fff;--ink:#1c1d45}
@@ -13,6 +13,8 @@ button,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;padding:9px 16px;background:linear-gradient(120deg,var(--a),#5b7cff);color:#fff;transition:transform .15s}
 button:hover{transform:translateY(-2px)}
 button:disabled{opacity:.5}
+#send.stop{background:#e5484d}
+.file{margin:8px 0}.file button{padding:3px 12px;margin-right:6px;font-size:14px}
 aside{width:240px;background:var(--panel);padding:16px;display:flex;flex-direction:column;gap:10px;transition:translate .3s}
 main{flex:1;display:flex;flex-direction:column;min-width:0}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px}
@@ -45,7 +47,7 @@ textarea:focus{border-color:var(--b)}
   <button id="new">Yeni sohbet</button>
   <button data-q="Python ile basit bir oyun yaz">Oyun yap</button>
   <button data-q="HTML ve CSS ile şık bir web sayfası yap">Web sitesi yap</button>
-  <button data-q="Şu kodumdaki hatayı bul:">Hata bul</button>
+  <button data-q="Şu kodumdaki hatayı bul:&#10;">Hata bul</button>
   <button id="theme">Açık / koyu tema</button>
 </aside>
 <main>
@@ -57,7 +59,7 @@ textarea:focus{border-color:var(--b)}
       <circle class="eye" cx="30" cy="39" r="5" fill="#35e0c2"/><circle class="eye" cx="50" cy="39" r="5" fill="#35e0c2"/>
       <rect id="mouth" x="32" y="49" width="16" height="8" rx="4" fill="#35e0c2"/>
     </svg>
-    <div><b>Bitu</b><br><span id="status">Hazırım!</span></div>
+    <div><b>AlapiAi</b><br><span id="status">Hazırım!</span></div>
     <button id="menu">Menü</button>
   </header>
   <div id="log"></div>
@@ -68,8 +70,8 @@ textarea:focus{border-color:var(--b)}
 </main>
 <script>
 const $ = id => document.getElementById(id);
-let messages = [], busy = false;
-const HELLO = "Selam, ben Bitu! Ne kodlamak istersin?";
+let messages = [], control = null;
+const HELLO = "Selam, ben AlapiAi! Kodunu getir, böceklerini ben yakalayayım. 🐛";
 function add(role, text) {
   const d = document.createElement("div");
   d.className = "msg " + role;
@@ -78,59 +80,95 @@ function add(role, text) {
   $("log").scrollTop = $("log").scrollHeight;
   return d;
 }
+function button(label, click) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = click;
+  return b;
+}
+function download(name, code) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 function fill(d, text) {
   d.replaceChildren(...text.split("```").map((part, i) => {
     if (i % 2 === 0) return document.createTextNode(part);
-    const pre = document.createElement("pre");
-    pre.textContent = part.replace(/^[\w+#-]*\n/, "");
-    pre.title = "Kopyalamak için çift tıkla";
-    pre.ondblclick = () => navigator.clipboard.writeText(pre.textContent).then(() => $("status").textContent = "Kod kopyalandı");
-    return pre;
+    const end = part.indexOf("\n");
+    const [lang, file] = part.slice(0, Math.max(end, 0)).trim().split(/\s+/);
+    const code = part.slice(end + 1);
+    const name = file || "dosya." + ({ python: "py", javascript: "js", html: "html", css: "css", json: "json", csv: "csv", markdown: "md" }[lang] || "txt");
+    const box = document.createElement("div"), pre = document.createElement("pre");
+    box.className = "file";
+    pre.textContent = code;
+    const copy = button("Kopyala", () => navigator.clipboard.writeText(code).then(() => copy.textContent = "Kopyalandı"));
+    box.append(pre, button("İndir: " + name, () => download(name, code)), copy);
+    return box;
   }));
 }
 function state(cls, text) {
   document.querySelector("header").className = cls;
   $("status").textContent = text;
 }
-function type(text) {
+function type(text, signal) {
   const d = add("bot", "");
   const step = Math.max(8, Math.ceil(text.length / 60));
   return new Promise(done => {
     let n = 0;
     const timer = setInterval(() => {
-      n += step;
-      if (!d.isConnected) n = text.length;
-      fill(d, text.slice(0, n));
-      $("log").scrollTop = $("log").scrollHeight;
-      if (n >= text.length) { clearInterval(timer); done(); }
+      if (!signal.aborted) {
+        n += step;
+        fill(d, text.slice(0, n));
+        $("log").scrollTop = $("log").scrollHeight;
+      }
+      if (signal.aborted || n >= text.length) { clearInterval(timer); done(text.slice(0, n)); }
     }, 25);
   });
 }
+async function ask(signal) {
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ messages }), signal });
+    const answer = await r.text();
+    if (r.ok) return answer;
+    if (r.status < 500 || attempt === 2) throw new Error(answer);
+  }
+}
+function busy(on) {
+  $("send").textContent = on ? "Durdur" : "Gönder";
+  $("send").classList.toggle("stop", on);
+  $("new").disabled = on;
+}
 async function send() {
   const text = $("input").value.trim();
-  if (!text || busy) return;
-  busy = true; $("send").disabled = $("new").disabled = true;
+  if (!text || control) return;
+  control = new AbortController();
+  const { signal } = control;
+  busy(true);
   messages.push({ role: "user", content: text });
   add("user", text);
   $("input").value = "";
   state("thinking", "Düşünüyorum...");
   try {
-    const r = await fetch("/api/chat", { method: "POST", body: JSON.stringify({ messages }) });
-    const answer = await r.text();
-    if (!r.ok) throw new Error(answer);
-    messages.push({ role: "assistant", content: answer });
+    const answer = await ask(signal);
     state("talking", "Anlatıyorum...");
-    await type(answer);
-    state("", "Hazırım!");
+    const shown = await type(answer, signal);
+    messages.push({ role: "assistant", content: shown || "(durduruldu)" });
+    state("", signal.aborted ? "Durdum, yeni soru bekliyorum" : "Hazırım!");
   } catch (e) {
     messages.pop();
-    $("input").value = text;
-    state("", "Bir sorun oldu");
-    add("bot", "Gönderilemedi: " + e.message.slice(0, 200));
+    if (signal.aborted) state("", "Durdum, yeni soru bekliyorum");
+    else {
+      $("input").value = text;
+      state("", "Bir sorun oldu");
+      add("bot", "Gönderilemedi: " + e.message.slice(0, 200));
+    }
   }
-  busy = false; $("send").disabled = $("new").disabled = false;
+  control = null;
+  busy(false);
 }
-$("send").onclick = send;
+$("send").onclick = () => control ? control.abort() : send();
 $("input").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
 $("new").onclick = () => { messages = []; $("log").replaceChildren(); add("bot", HELLO); document.body.classList.remove("open"); };
 document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("input").value = b.dataset.q; document.body.classList.remove("open"); $("input").focus(); });
