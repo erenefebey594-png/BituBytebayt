@@ -1,4 +1,4 @@
-const MODELS = ["gemini-3.8-flash", "gemini-3.1-flash-lite"];
+const MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash"];
 const SYSTEM = "Adın Bitu. Neşeli ve zeki bir kodlama asistanısın. Türkçe cevap ver, kodları ``` bloklarında yaz, kısaca ve adım adım açıkla.";
 
 export default async (req) => {
