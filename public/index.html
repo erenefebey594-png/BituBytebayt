@@ -94,7 +94,7 @@ function state(cls, text) {
 }
 function type(text) {
   const d = add("bot", "");
-  const step = Math.max(3, Math.ceil(text.length / 200));
+  const step = Math.max(8, Math.ceil(text.length / 60));
   return new Promise(done => {
     let n = 0;
     const timer = setInterval(() => {
