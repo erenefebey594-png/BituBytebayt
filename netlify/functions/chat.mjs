@@ -4,11 +4,10 @@ const SYSTEM = "Adın Bitu. Neşeli ve zeki bir kodlama asistanısın. Türkçe 
 export default async (req) => {
   const say = (text, status = 200) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
   if (req.method !== "POST") return say("Geçersiz istek", 405);
-  const { GEMINI_API_KEY: key, SITE_PASSWORD: pass } = process.env;
-  if (!key || !pass) return say("Netlify'da GEMINI_API_KEY ve SITE_PASSWORD ayarlanmalı.", 500);
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return say("Netlify'da GEMINI_API_KEY ayarlanmalı.", 500);
   try {
-    const { messages, password } = await req.json();
-    if (password !== pass) return say("Şifre yanlış.", 401);
+    const { messages } = await req.json();
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents: messages.slice(-20).map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] })),
