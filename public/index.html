@@ -13,6 +13,9 @@ button,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;padding:9px 16px;background:linear-gradient(120deg,var(--a),#5b7cff);color:#fff;transition:transform .15s}
 button:hover{transform:translateY(-2px)}
 button:disabled{opacity:.5}
+#list{flex:1;overflow:auto;min-height:60px}
+#list button{display:block;width:100%;margin-bottom:6px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;color:inherit;border:1px solid #8b6cff66}
+#list button.on{background:#8b6cff44}
 #send.stop{background:#e5484d}
 .file{margin:8px 0}.file button{padding:3px 12px;margin-right:6px;font-size:14px}
 aside{width:240px;background:var(--panel);padding:16px;display:flex;flex-direction:column;gap:10px;transition:translate .3s}
@@ -44,10 +47,9 @@ textarea:focus{border-color:var(--b)}
 <body>
 <aside>
   <h2>Menü</h2>
-  <button id="new">Yeni sohbet</button>
-  <button data-q="Python ile basit bir oyun yaz">Oyun yap</button>
-  <button data-q="HTML ve CSS ile şık bir web sayfası yap">Web sitesi yap</button>
-  <button data-q="Şu kodumdaki hatayı bul:&#10;">Hata bul</button>
+  <button id="new">+ Yeni sohbet</button>
+  <b>Eski sohbetler</b>
+  <div id="list"></div>
   <button id="voice">Sesli cevap: açık</button>
   <button id="fx">Ses efektleri: açık</button>
   <button id="theme">Açık / koyu tema</button>
@@ -174,6 +176,7 @@ async function send() {
       add("bot", "Gönderilemedi: " + e.message.slice(0, 200));
     }
   }
+  keep();
   control = null;
   busy(false);
 }
@@ -239,12 +242,39 @@ $("send").onclick = () => {
   if (control) { control.abort(); hush(); listen = null; beep(300, 200); } else send();
 };
 $("input").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
-$("new").onclick = () => { hush(); messages = []; $("log").replaceChildren(); add("bot", HELLO); document.body.classList.remove("open"); };
-document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("input").value = b.dataset.q; document.body.classList.remove("open"); $("input").focus(); });
+let chats = [], current = null;
+try { chats = JSON.parse(localStorage.getItem("chats")) || []; } catch {}
+function list() {
+  $("list").replaceChildren(...chats.map(c => {
+    const item = button(c.title, () => open_(c));
+    if (c === current) item.className = "on";
+    return item;
+  }));
+}
+function keep() {
+  if (!messages.length) return;
+  if (!current) { current = { title: messages[0].content.slice(0, 28), messages }; chats.unshift(current); }
+  chats = chats.slice(0, 30);
+  try { localStorage.setItem("chats", JSON.stringify(chats)); } catch {}
+  list();
+}
+function open_(chat) {
+  if (control) return;
+  hush(); listen = null;
+  current = chat;
+  messages = chat ? chat.messages : [];
+  $("log").replaceChildren();
+  add("bot", HELLO);
+  messages.forEach(m => add(m.role === "user" ? "user" : "bot", m.content));
+  document.body.classList.remove("open");
+  list();
+}
+$("new").onclick = () => open_(null);
 $("theme").onclick = () => document.body.classList.toggle("light");
 $("menu").onclick = e => { e.stopPropagation(); document.body.classList.toggle("open"); };
 document.querySelector("main").onclick = () => document.body.classList.remove("open");
 add("bot", HELLO);
+list();
 </script>
 </body>
 </html>
