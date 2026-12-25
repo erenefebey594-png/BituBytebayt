@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AlapiAi · Kod Asistanı</title>
+<title>AlapiAi · Sohbet Arkadaşın</title>
 <style>
 :root{--bg:#0f1030;--panel:#191a45;--ink:#eef0ff;--a:#8b6cff;--b:#35e0c2}
 .light{--bg:#eef1ff;--panel:#fff;--ink:#1c1d45}
@@ -48,6 +48,8 @@ textarea:focus{border-color:var(--b)}
   <button data-q="Python ile basit bir oyun yaz">Oyun yap</button>
   <button data-q="HTML ve CSS ile şık bir web sayfası yap">Web sitesi yap</button>
   <button data-q="Şu kodumdaki hatayı bul:&#10;">Hata bul</button>
+  <button id="voice">Sesli cevap: açık</button>
+  <button id="fx">Ses efektleri: açık</button>
   <button id="theme">Açık / koyu tema</button>
 </aside>
 <main>
@@ -64,14 +66,15 @@ textarea:focus{border-color:var(--b)}
   </header>
   <div id="log"></div>
   <footer>
-    <textarea id="input" rows="2" placeholder="Ne kodlayalım?"></textarea>
+    <textarea id="input" rows="2" placeholder="Bir şeyler yaz..."></textarea>
+    <button id="mic" title="Konuşarak yaz">🎤</button>
     <button id="send">Gönder</button>
   </footer>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 let messages = [], control = null;
-const HELLO = "Selam, ben AlapiAi! Kodunu getir, böceklerini ben yakalayayım. 🐛";
+const HELLO = "Selam, ben AlapiAi! Nasılsın, neler yapıyorsun? 😄";
 function add(role, text) {
   const d = document.createElement("div");
   d.className = "msg " + role;
@@ -143,15 +146,20 @@ function busy(on) {
 async function send() {
   const text = $("input").value.trim();
   if (!text || control) return;
+  if (document.activeElement === $("input")) listen = null;
   control = new AbortController();
   const { signal } = control;
   busy(true);
+  hush();
+  beep(520, 780);
   messages.push({ role: "user", content: text });
   add("user", text);
   $("input").value = "";
   state("thinking", "Düşünüyorum...");
   try {
     const answer = await ask(signal);
+    beep(660, 880, 1100);
+    speak(answer);
     state("talking", "Anlatıyorum...");
     const shown = await type(answer, signal);
     messages.push({ role: "assistant", content: shown || "(durduruldu)" });
@@ -162,15 +170,76 @@ async function send() {
     else {
       $("input").value = text;
       state("", "Bir sorun oldu");
+      beep(220, 160);
       add("bot", "Gönderilemedi: " + e.message.slice(0, 200));
     }
   }
   control = null;
   busy(false);
 }
-$("send").onclick = () => control ? control.abort() : send();
+const on = { voice: true, fx: true };
+for (const [id, label] of [["voice", "Sesli cevap"], ["fx", "Ses efektleri"]])
+  $(id).onclick = () => {
+    on[id] = !on[id];
+    $(id).textContent = label + ": " + (on[id] ? "açık" : "kapalı");
+    if (!on.voice) hush();
+  };
+let audio;
+function beep(...notes) {
+  if (!on.fx) return;
+  audio ||= new AudioContext();
+  audio.resume();
+  notes.forEach((freq, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.09;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + 0.16);
+  });
+}
+let speaking = null, listen = null;
+function hush() { speaking = null; window.speechSynthesis?.cancel(); }
+window.speechSynthesis?.getVoices();
+function speak(text) {
+  if (!on.voice || !window.speechSynthesis) return;
+  hush();
+  const clean = text.split("```").filter((_, i) => i % 2 === 0).join(" Kodu ekrana yazdım. ").replace(/[*#`_\p{Extended_Pictographic}]/gu, "");
+  const u = new SpeechSynthesisUtterance(clean.slice(0, 600));
+  u.lang = "tr-TR";
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("tr"));
+  u.voice = voices.find(v => /natural/i.test(v.name)) || voices.find(v => /google|enhanced|premium/i.test(v.name)) || voices[0] || null;
+  speaking = u;
+  u.onstart = () => state("talking", "Konuşuyorum...");
+  u.onend = () => {
+    if (speaking !== u) return;
+    if (!control) state("", "Hazırım!");
+    if (listen) setTimeout(listen, 300);
+  };
+  speechSynthesis.speak(u);
+}
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!Recognition) $("mic").hidden = true;
+else {
+  const ear = new Recognition();
+  ear.lang = "tr-TR";
+  let listening = false;
+  ear.onstart = () => { listening = true; state("thinking", "Dinliyorum..."); };
+  ear.onend = () => { listening = false; if (!control) state("", "Hazırım!"); };
+  ear.onerror = e => add("bot", "Mikrofon çalışmadı: " + e.error);
+  ear.onresult = e => { $("input").value = e.results[0][0].transcript; send(); };
+  const start = () => { if (!listening && !control) ear.start(); };
+  $("mic").onclick = () => {
+    if (listening) { listen = null; ear.stop(); }
+    else { hush(); listen = start; start(); }
+  };
+}
+$("send").onclick = () => {
+  if (control) { control.abort(); hush(); listen = null; beep(300, 200); } else send();
+};
 $("input").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
-$("new").onclick = () => { messages = []; $("log").replaceChildren(); add("bot", HELLO); document.body.classList.remove("open"); };
+$("new").onclick = () => { hush(); messages = []; $("log").replaceChildren(); add("bot", HELLO); document.body.classList.remove("open"); };
 document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("input").value = b.dataset.q; document.body.classList.remove("open"); $("input").focus(); });
 $("theme").onclick = () => document.body.classList.toggle("light");
 $("menu").onclick = e => { e.stopPropagation(); document.body.classList.toggle("open"); };
