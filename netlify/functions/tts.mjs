@@ -1,5 +1,4 @@
 const MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
-const VOICES = ["Puck", "Kore", "Aoede", "Charon"];
 
 export default async (req) => {
   if (req.method !== "POST") return new Response("Geçersiz istek", { status: 405 });
@@ -11,7 +10,7 @@ export default async (req) => {
       contents: [{ parts: [{ text: String(text).slice(0, 500), speech_metadata: { style: "Neşeli, sıcak ve doğal bir sohbet tonu" } }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.includes(voice) ? voice : "Puck" } } },
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: /^[A-Z][a-z]+$/.test(voice) ? voice : "Puck" } } },
       },
     });
     for (const model of MODELS) {
